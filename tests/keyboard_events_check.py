@@ -122,13 +122,19 @@ assert t.keystrokes is None
 
 # ---------------------------------------------------------------- the calls
 ev = [{"t": i, "expected": "a", "typed": "a"} for i in range(4500)]
-assert [len(b) for b in ka.batches(ev)] == [2000, 2000, 500] and ka.MAX_EVENTS == 2000
+assert [len(b) for b in ka.batches(ev, max_bytes=10**9)] == [2000, 2000, 500] and ka.MAX_EVENTS == 2000
 assert ka.batches([]) == []
+# the app drops a body over 64 KB: every call stays under MAX_BYTES, nothing lost or reordered
+parts = ka.batches(ev)
+assert all(len(json.dumps(ka.events_body(b))) <= ka.MAX_BYTES < 64 * 1024 for b in parts), "under the body limit"
+assert [e for b in parts for e in b] == ev and all(len(b) <= ka.MAX_EVENTS for b in parts)
+assert len(parts) > 3, "4500 events of ~45 bytes need more than 3 calls"
+assert [len(b) for b in ka.batches([{"t": 1, "expected": "x" * 70000}, {"t": 2}])] == [1, 1], "a huge one goes alone"
 assert ka.events_body(ev[:2]) == {"action": "events", "events": ev[:2]}
 f, p = fake(dict(STATE, patterns=PATTERNS))
 with p:
     a = ka.send_events(ev, "http://127.0.0.1:7000")
-assert [len(b["events"]) for b in f.sent] == [2000, 2000, 500]
+assert [len(b["events"]) for b in f.sent] == [len(b) for b in parts]
 assert all(b["action"] == "events" for b in f.sent) and f.sent[0]["events"][0] == ev[0]
 assert f.urls[0] == "http://127.0.0.1:7000/api/learn/typing"
 assert a.ok and a.state["patterns"] == PATTERNS

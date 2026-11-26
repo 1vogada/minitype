@@ -36,6 +36,8 @@ PERCENT = (30, 95)                    # the range the server takes
 FLOOR_MM = (0.1, 2.0)
 NOT_RUNNING = "app not running"
 MAX_EVENTS = 2000                     # keystrokes per events call
+MAX_BYTES = 60000                     # JSON per events call: under the app's 64 KB body limit
+EVENTS_TIMEOUT = 10.0                 # seconds for one events call: the app matches each keystroke to key depth
 FLUSH = 2.5                           # seconds quitting waits for the last sends
 
 
@@ -110,7 +112,10 @@ def call(action, server=SERVER, percent=None, floor_mm=None, timeout=TIMEOUT):
     data = body(action, percent, floor_mm)
     if data is None:
         return Answer(error=f"unknown action {action!r}")
-    return _post(data, server, timeout)
+    answer = _post(data, server, timeout)
+    if answer.ok:
+        send_waiting(server)               # it answers: what was saved while it was down goes now
+    return answer
 
 
 def _url(server):
@@ -162,10 +167,23 @@ def events_body(events):
     return {"action": "events", "events": list(events)}
 
 
-def batches(events, n=None):
-    """The events in calls of at most n (MAX_EVENTS)."""
+def batches(events, n=None, max_bytes=None):
+    """The events in calls of at most n (MAX_EVENTS) and at most max_bytes (MAX_BYTES)
+    of JSON each: the app drops the connection on a body over 64 KB, which looked like
+    "not running" and kept the queue forever. One event bigger than that goes alone."""
     n = n or MAX_EVENTS
-    return [events[i:i + n] for i in range(0, len(events), n)]
+    max_bytes = max_bytes or MAX_BYTES
+    out, part, size = [], [], len(json.dumps(events_body([])))
+    for e in events:
+        add = len(json.dumps(e)) + 2
+        if part and (len(part) >= n or size + add > max_bytes):
+            out.append(part)
+            part, size = [], len(json.dumps(events_body([])))
+        part.append(e)
+        size += add
+    if part:
+        out.append(part)
+    return out
 
 
 def send_events(events, server=SERVER, timeout=TIMEOUT):
@@ -217,7 +235,7 @@ def _write_queue(events):
         pass                                   # a read-only folder: nothing kept, nothing breaks
 
 
-def send_queued(events, server=SERVER, timeout=TIMEOUT):
+def send_queued(events, server=SERVER, timeout=EVENTS_TIMEOUT):
     """The waiting events first, then these; whatever the app can't take because it
     isn't running is kept for next time. The last Answer (None: nothing sent)."""
     with _qlock:
@@ -248,6 +266,18 @@ def post_events(events, server=SERVER, done=None):
     if not events:
         return None
     return _background(lambda: send_queued(events, server), done, "keyboard-events")
+
+
+def send_waiting(server=SERVER):
+    """The saved keystrokes (queued) in the background, MAX_EVENTS a call, now that
+    the app answers. The thread, or None when nothing waits or a send is already going
+    (that one sends the waiting ones first anyway)."""
+    with _lock:
+        if any(t.is_alive() and t.name in ("keyboard-events", "keyboard-waiting") for t in _sending):
+            return None
+    if not os.path.exists(_queue_path()):
+        return None
+    return _background(lambda: send_queued([], server), None, "keyboard-waiting")
 
 
 def suggestion_body(key, accept, group=None, fix=None):

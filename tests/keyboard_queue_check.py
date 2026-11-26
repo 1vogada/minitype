@@ -69,6 +69,24 @@ with mock.patch("urllib.request.urlopen", down):
     ka.send_queued(ev(ka.MAX_QUEUED + 50))
 assert len(ka.queued()) == ka.MAX_QUEUED
 
+# the app answers a status call: the saved ones go by themselves, under the body limit, no test needed
+sent.clear()
+with mock.patch("urllib.request.urlopen", up):
+    a = ka.status()
+    ka.flush(10)
+assert a.ok and ka.queued() == [] and not os.path.exists(ka._queue_path())
+events = [b for b in sent if b.get("action") == "events"]
+assert sum(len(b["events"]) for b in events) == ka.MAX_QUEUED
+assert all(len(json.dumps(b)) <= ka.MAX_BYTES for b in events)
+assert ka.send_waiting() is None, "nothing waiting: no thread"
+# still down: a status that fails doesn't try
+with mock.patch("urllib.request.urlopen", down):
+    ka.send_queued(ev(3))
+    ka.status()
+assert len(ka.queued()) == 3
+with mock.patch("urllib.request.urlopen", up):
+    ka.send_queued([])
+
 # the 60% gate
 assert runner.keystroke_accuracy(ev(6) + ev(4, ok=False)) == 60.0
 assert runner.keystroke_accuracy([{"t": 1, "expected": None, "typed": "x"}]) == 100.0
