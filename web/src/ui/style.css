@@ -326,6 +326,14 @@ body { overflow-x: clip; height: auto; min-height: 100%; }
 .kb .space { width: 15em; }
 .kb.small .k { width: 2em; height: 2em; font-size: 12px; }
 
+/* the phone keyboard's invisible field (softKeys.js), level with the words so
+   the page stays put; 16px or iOS zooms in on it */
+#softkeys {
+  position: absolute; left: 50%; top: 130px; width: 1px; height: 24px;
+  padding: 0; border: 0; margin: 0; outline: none; resize: none; overflow: hidden;
+  opacity: 0; font-size: 16px; caret-color: transparent; pointer-events: none;
+}
+
 /* ---------------------------------------------------------------- results */
 
 .results { padding-top: 4vh; }

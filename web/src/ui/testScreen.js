@@ -5,6 +5,7 @@
 import { KEY, MENU, QUIT, LEARN_MIN_ACC, keystrokeAccuracy, newTest } from "../core/test.js";
 import { LAYOUTS, ORDER } from "../core/config.js";
 import { beep, h, keyTime, nowSecs, NAV } from "./dom.js";
+import { isTouch } from "./softKeys.js";
 import { WordsView } from "./wordsView.js";
 import { Effects } from "../fx/effects.js";
 
@@ -12,6 +13,7 @@ const HUD_EVERY = 0.1;    // seconds between header updates
 
 export const FOOTER = "esc menu   tab restart   ctrl-bksp word   ctrl-o settings";
 export const ZEN_FOOTER = "enter finish   esc menu   ctrl-o settings";
+export const TOUCH_FOOTER = "tap the text to type";
 
 /** The on-screen keyboard (engine/keyboard.py): the next key lit; in learn
  * mode keys coloured by confidence, otherwise your bad keys in red. */
@@ -58,11 +60,16 @@ export class TestScreen {
     this.navName = "menu";
     this.takesAllKeys = true;
     this.test = newTest(this.app, spec);
-    this.hints = spec.kind === "zen" ? ZEN_FOOTER : FOOTER;
+    this.hints = isTouch() ? TOUCH_FOOTER : spec.kind === "zen" ? ZEN_FOOTER : FOOTER;
     this.test.onMiss = () => this.missed();
     this.ended = false;
     this.pausedAt = null;
-    this.el = h("div.test", { tabindex: "-1" });
+    this.el = h("div.test", { tabindex: "-1", on: {
+      pointerdown: (e) => { this.touched = e.pointerType !== "mouse"; },
+      // keep the phone keyboard up: a tap would take the focus off its field
+      mousedown: (e) => { if (this.touched) e.preventDefault(); },
+      click: () => { if (this.touched) this.ui.soft.focus(); },
+    } });
     this.build();
   }
 
@@ -125,7 +132,8 @@ export class TestScreen {
   }
 
   shown() {
-    this.el.focus({ preventScroll: true });
+    if (isTouch()) this.ui.soft.focus({ fresh: true });
+    else this.el.focus({ preventScroll: true });
     this.onMouse = () => document.getElementById("app").classList.remove("hidden-ui");
     window.addEventListener("mousemove", this.onMouse);
     this.onResize = () => this.view.relayout();
@@ -179,6 +187,7 @@ export class TestScreen {
     this.pausing = false;
     if (yes) {
       this.test.resumeAfter(nowSecs() - paused);
+      if (isTouch()) this.ui.soft.focus();
       return;
     }
     this.leave(MENU);
