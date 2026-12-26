@@ -33,7 +33,29 @@ export class SoftKeys {
       id: "softkeys", rows: "1", tabindex: "-1", "aria-label": "type here",
       autocomplete: "off", autocorrect: "off", autocapitalize: "off", spellcheck: "false",
     });
+    this.onState = null;         // called when `ready` may have changed
+    this.up = false;             // the keyboard covers part of the page
+    this.dismissed = false;      // it was up, and was put away with the field still focused
     this.reset();
+    for (const ev of ["focus", "blur"]) {
+      this.el.addEventListener(ev, () => { this.dismissed = false; this.onState?.(); });
+    }
+    // against the tallest it has been at this width: some browsers shrink the whole window
+    let full = 0, width = 0;
+    const measure = () => {
+      const now = visualViewport.height * visualViewport.scale;
+      if (window.innerWidth !== width) [full, width] = [0, window.innerWidth];
+      full = Math.max(full, now, window.innerHeight);
+      return now < full * 0.8;
+    };
+    if (window.visualViewport) measure();
+    window.visualViewport?.addEventListener("resize", () => {
+      const up = measure();
+      if (up === this.up) return;
+      this.up = up;
+      this.dismissed = !up && this.focused;
+      this.onState?.();
+    });
     this.el.addEventListener("input", (e) => {
       const next = this.el.value;
       const keys = keysBetween(this.last, next);
@@ -50,6 +72,9 @@ export class SoftKeys {
 
   get focused() { return document.activeElement === this.el; }
 
+  /** What's typed lands here (a keyboard that's put away needs a tap). */
+  get ready() { return this.focused && !this.dismissed; }
+
   reset() {
     this.el.value = this.last = PAD;
     this.toEnd();
@@ -60,6 +85,7 @@ export class SoftKeys {
   /** Show the keyboard. Phones only allow it straight from a tap. */
   focus({ fresh = false } = {}) {
     if (fresh && this.last !== PAD) this.reset();
+    if (this.dismissed) this.el.blur();       // Android: only a new focus brings it back
     if (!this.focused) this.el.focus({ preventScroll: true });
     this.toEnd();
   }

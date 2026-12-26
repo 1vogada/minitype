@@ -3,6 +3,7 @@
 import { MENU } from "../core/test.js";
 import { h } from "./dom.js";
 import { RowList } from "./rows.js";
+import { isTouch } from "./softKeys.js";
 
 const SETUPS = [
   ["clean", "quiet and monochrome: just the words, a block caret, lowercase, forgiving punctuation"],
@@ -16,10 +17,11 @@ export class WelcomeScreen {
     this.navName = "";
     this.hints = "↑/↓ choose   enter use it   esc keep this one";
     this.list = new RowList(SETUPS.map(([name, help]) => ({ label: name, help, enter: () => this.use(name) })), {
-      labelWidth: "8em",
+      ui, labelWidth: "8em",
       onSelect: (it) => { this.help.textContent = it.help; this.preview(it.label); },
     });
     this.help = h("p");
+    if (isTouch()) this.help.hidden = true;      // under each row instead
     this.el = h("div.welcome", h("h1", "minitype"),
       h("p", "a typing test, now in the browser. Pick a setup to start from; everything can be changed later in settings, and minitype's save.json and settings.json can be imported there (settings › data)."),
       this.list.el, this.help);

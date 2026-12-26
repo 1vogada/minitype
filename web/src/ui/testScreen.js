@@ -13,7 +13,6 @@ const HUD_EVERY = 0.1;    // seconds between header updates
 
 export const FOOTER = "esc menu   tab restart   ctrl-bksp word   ctrl-o settings";
 export const ZEN_FOOTER = "enter finish   esc menu   ctrl-o settings";
-export const TOUCH_FOOTER = "tap the text to type";
 
 /** The on-screen keyboard (engine/keyboard.py): the next key lit; in learn
  * mode keys coloured by confidence, otherwise your bad keys in red. */
@@ -60,7 +59,7 @@ export class TestScreen {
     this.navName = "menu";
     this.takesAllKeys = true;
     this.test = newTest(this.app, spec);
-    this.hints = isTouch() ? TOUCH_FOOTER : spec.kind === "zen" ? ZEN_FOOTER : FOOTER;
+    this.hints = spec.kind === "zen" ? ZEN_FOOTER : FOOTER;
     this.test.onMiss = () => this.missed();
     this.ended = false;
     this.pausedAt = null;
@@ -88,15 +87,26 @@ export class TestScreen {
       note: h("span.note"),
     };
     this.hud.append(...Object.values(this.hudParts));
-    const showKb = s.lowkey === "off" && (s.keyboard === "always" || (s.keyboard === "learn" && this.test.learning));
+    // under a phone's own keyboard there is no room for a drawn one
+    const showKb = !isTouch() && s.lowkey === "off" && (s.keyboard === "always" || (s.keyboard === "learn" && this.test.learning));
     this.kb = showKb ? new KeyboardView(s.layout) : null;
-    this.el.replaceChildren(this.hud, this.view.root, ...(this.kb ? [this.kb.el] : []));
+    if (isTouch()) this.view.root.append(h("div.tap-hint", "tap to type"));
+    this.el.replaceChildren(...(isTouch() ? [this.touchBar()] : []), this.hud, this.view.root, ...(this.kb ? [this.kb.el] : []));
     this.effects?.destroy();
     this.view.set(this.state());
     this.effects = new Effects(this.ui, this.view, this);     // after the words: it adds its flame to them
     this.colourKeyboard();
     this.lastHud = 0;
     this.drawHud(nowSecs());
+  }
+
+  /** What esc, tab and enter do, for a phone. */
+  touchBar() {
+    const btn = (label, act, name) => h("button.btn", { "aria-label": name, on: { click: (e) => { e.stopPropagation(); act(e); } } }, label);
+    return h("div.touchbar",
+      btn("‹ menu", (e) => this.onKey(KEY.ESC, e), "back to the menu"),
+      this.test.spec.kind === "zen" ? btn("✓ finish", (e) => this.onKey(KEY.ENTER, e), "finish") : null,
+      btn("↻ restart", (e) => this.onKey(KEY.TAB, e), "restart"));
   }
 
   state(now = nowSecs()) {
@@ -132,8 +142,14 @@ export class TestScreen {
   }
 
   shown() {
-    if (isTouch()) this.ui.soft.focus({ fresh: true });
-    else this.el.focus({ preventScroll: true });
+    if (isTouch()) {
+      const soft = this.ui.soft;
+      document.documentElement.classList.add("typing");
+      window.scrollTo(0, 0);
+      soft.focus({ fresh: true });
+      soft.onState = () => this.el.classList.toggle("asleep", !soft.ready);
+      soft.onState();
+    } else this.el.focus({ preventScroll: true });
     this.onMouse = () => document.getElementById("app").classList.remove("hidden-ui");
     window.addEventListener("mousemove", this.onMouse);
     this.onResize = () => this.view.relayout();
@@ -141,6 +157,8 @@ export class TestScreen {
   }
 
   destroy() {
+    this.ui.soft.onState = null;
+    document.documentElement.classList.remove("typing");
     window.removeEventListener("mousemove", this.onMouse);
     window.removeEventListener("resize", this.onResize);
     document.getElementById("app").classList.remove("hidden-ui");
@@ -149,7 +167,10 @@ export class TestScreen {
   }
 
   // ctrl-o: the settings over the test; the clock stops meanwhile
-  pause() { this.pausedAt = nowSecs(); }
+  pause() {
+    document.documentElement.classList.remove("typing");
+    this.pausedAt = nowSecs();
+  }
 
   resume() {
     if (this.pausedAt !== null && this.test.start !== null) this.test.resumeAfter(nowSecs() - this.pausedAt);

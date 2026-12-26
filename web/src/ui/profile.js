@@ -79,7 +79,7 @@ export class ProfileScreen {
       out.push(h("div.stat-grid", stats.map(([k, v]) => h("div.stat", h("div.label", k), h("div.val", v)))));
       const chart = runs.slice(-CHART_RUNS).map((r) => hist.speed(r));
       if (chart.length > 1) {
-        out.push(h("h3", `speed, last ${chart.length} tests   ${Math.min(...chart).toFixed(0)}-${Math.max(...chart).toFixed(0)} wpm`), sparkChart(chart));
+        out.push(h("h3", `speed, last ${chart.length} tests   ${Math.min(...chart).toFixed(0)}-${Math.max(...chart).toFixed(0)} wpm`), sparkChart(chart, Math.min(900, window.innerWidth - 40)));
       }
       out.push(h("h3", "days typed"), calendar(app));
       const pbs = Object.entries(hist.pbs).sort((a, b) => hist.speed(b[1]) - hist.speed(a[1]));

@@ -7,6 +7,7 @@ import { MENU } from "../core/test.js";
 import { patternText, statusLine } from "../core/keyboardApp.js";
 import { h, svg } from "./dom.js";
 import { goalLine } from "./menu.js";
+import { isTouch } from "./softKeys.js";
 import { KeyboardView } from "./testScreen.js";
 
 const HEAT_FALLBACK = ["#5fd75f", "#ffaf00", "#ff5f5f"];
@@ -57,6 +58,11 @@ export class ResultsScreen {
   }
 
   shown() {
+    // fingers still typing when the time runs out don't press what appears under them
+    const app = document.getElementById("app");
+    app.classList.add("settling");
+    setTimeout(() => app.classList.remove("settling"), 700);
+    window.scrollTo(0, 0);
     this.off = this.app.keyboard.onChange(() => this.drawLearn());
   }
 
@@ -82,7 +88,7 @@ export class ResultsScreen {
     for (const line of this.pbLines()) lines.append(line);
     parts.push(lines);
     if (s.res_chart) {
-      const chart = speedChart(r);
+      const chart = speedChart(r, Math.min(900, window.innerWidth - 40));
       if (chart) parts.push(chart);
     }
     const grid = h("div.res-grid");
@@ -92,7 +98,7 @@ export class ResultsScreen {
     parts.push(grid);
     this.learnEl = h("div.res-line");
     parts.push(this.learnEl);
-    this.choiceEls = this.choices.map((c, i) => h(`button.btn${i === 0 ? ".primary" : ""}`, { on: { click: () => c.act() } }, c.key === "TAB" ? "tab " : `${c.key} `, h("span.dim", c.label)));
+    this.choiceEls = this.choices.map((c, i) => h(`button.btn${i === 0 ? ".primary" : ""}`, { on: { click: () => c.act() } }, isTouch() ? c.label : [c.key === "TAB" ? "tab " : `${c.key} `, h("span.dim", c.label)]));
     parts.push(h("div.choices", this.choiceEls));
     this.el.replaceChildren(...parts);
     this.drawLearn();

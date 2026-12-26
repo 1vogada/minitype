@@ -48,6 +48,10 @@ export class SettingsScreen {
       h("div.side-col", this.side),
       h("div.main-col", h("div.settings-top", this.menuBtn, this.search), this.rowsBox),
       h("div.side", this.help));
+    // the sections sheet closes on a tap beside it
+    this.el.addEventListener("click", (e) => {
+      if (!e.target.closest(".side-col, .sections-btn")) this.el.classList.remove("tree-open");
+    });
     this.drawRows();
     this.drawSide();
     this.start = tab ? [tab] : this.app.cursors.settingsAt ?? null;
@@ -201,6 +205,8 @@ export class SettingsScreen {
       it.left = () => this.set(key, cycle(seq, s[key], -1));
       it.right = () => this.set(key, cycle(seq, s[key], 1));
       it.enter = it.right;
+      if (typeof s[key] === "boolean") it.toggle = () => s[key];
+      else it.options = { values: seq, get: () => s[key], show: (v) => this.show(key, v), set: (v) => this.set(key, v) };
     } else {
       it.enter = () => this.editText(key, label);
     }
@@ -278,7 +284,7 @@ export class SettingsScreen {
     const sel = this.list?.current()?.label;
     this.list = new RowList(items, {
       cursor: Math.max(0, items.findIndex((it) => it.label === sel)),
-      labelWidth: "15em",
+      ui: this.ui, labelWidth: "15em",
       onSelect: (it) => {
         this.help.textContent = it.help ?? "";
         if (!this.query && document.activeElement !== this.search) this.setHere(it.section);
