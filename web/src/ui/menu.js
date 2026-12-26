@@ -7,6 +7,7 @@ import * as bestWords from "../core/bestWords.js";
 import { statusLine } from "../core/keyboardApp.js";
 import { h, fmtTime } from "./dom.js";
 import { RowList } from "./rows.js";
+import { isTouch } from "./softKeys.js";
 
 const SMALL_LIST = 500;
 
@@ -36,6 +37,9 @@ export class MenuScreen {
       left: () => { s[attr] = cycle(seq, s[attr], -1); save(); },
       right: () => { s[attr] = cycle(seq, s[attr], 1); save(); },
       enter: () => ui.go(start()),
+      // on a phone: a tap on 60s starts 60 seconds
+      chips: { values: seq, get: () => s[attr], show: (v) => (attr === "time_amount" ? `${v}s` : `${v}`),
+        use: (v) => { s[attr] = v; save(); ui.go(start()); } },
     });
     const ask = (fn) => () => fn().then((spec) => spec && ui.go(spec));
     const items = [
@@ -65,7 +69,9 @@ export class MenuScreen {
       { key: "p", label: "profile", section: "you", help: "totals, speed chart, the days you typed and personal bests", enter: () => ui.go("profile") },
       { key: "s", label: "settings", section: "you", help: "rules, text, drills, theme, effects, keyboard learn, import and export", enter: () => ui.go("settings") },
     ];
-    this.list = new RowList(items, {
+    // a phone has these two in its bar at the bottom
+    this.list = new RowList(isTouch() ? items.filter((it) => it.section !== "you") : items, {
+      ui,
       cursor: app.cursors.main ?? 0,
       onSelect: (it, i) => { app.cursors.main = i; this.showHelp(it); },
     });

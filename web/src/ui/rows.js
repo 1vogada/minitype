@@ -2,11 +2,19 @@
 // or the mouse pick one, its help shows; left / right change its value, enter
 // (or a click) uses it; a row's own key jumps straight to it.
 
+//
+// On a phone (rows given `ui`, a finger as the pointer) a row shows its help
+// under it and its value as something to tap: `chips` to use straight away, a
+// `toggle` as a switch, `options` in a sheet to pick from.
+
 import { h, NAV } from "./dom.js";
+import { isTouch } from "./softKeys.js";
 
 export class RowList {
-  /** items: [{key?, label, value?(), left?(), right?(), enter?(), help?, section?, warn?()}] */
-  constructor(items, { cursor = 0, onChange = null, onSelect = null, labelWidth = null } = {}) {
+  /** items: [{key?, label, value?(), left?(), right?(), enter?(), help?, section?, warn?(),
+   *   chips?: {values, get(), show(v), use(v)}, options?: {values, get(), show(v), set(v)}, toggle?()}] */
+  constructor(items, { cursor = 0, onChange = null, onSelect = null, labelWidth = null, ui = null } = {}) {
+    this.ui = ui && isTouch() ? ui : null;
     this.items = items;
     this.sel = Math.min(cursor, items.length - 1);
     this.onChange = onChange;        // after a value changed
@@ -31,6 +39,7 @@ export class RowList {
           click: (e) => {
             if (e.target.closest(".arrow")) return;
             this.select(i);
+            if (this.ui && (it.options || it.toggle)) return this.tap(row, it);
             this.use(i);
           },
         },
@@ -42,7 +51,40 @@ export class RowList {
     this.select(this.sel, false);
   }
 
+  /** A tapped setting: the switch flips, anything else opens its values. */
+  async tap(row, it) {
+    if (it.toggle) return this.change(row, it, 1);
+    const { values, get, show, set } = it.options;
+    const v = await this.ui.pick(it.label, values, get(), show);
+    if (v === undefined || v === null) return;
+    set(v);
+    this.fill(row, it);
+    this.onChange?.(it);
+  }
+
+  /** A row on a phone: label, help under it, the value on the right (chips below). */
+  fillTouch(row, it) {
+    const parts = [h("span.label", it.label)];
+    const warn = it.warn?.();
+    if (it.chips) {
+      const { values, get, show, use } = it.chips;
+      parts.push(h("span.chips", values.map((v) => h(`button.chip${v === get() ? ".on" : ""}`, {
+        on: { click: (e) => { e.stopPropagation(); use(v); } },
+      }, show(v)))));
+    } else if (it.toggle) parts.push(h(`span.switch${it.toggle() ? ".on" : ""}`));
+    else if (it.options) parts.push(h("span.value.pick", h("span.v", it.value()), " ▾"));
+    else if (it.left || it.right) {
+      parts.push(h("span.value",
+        h("button.arrow", { "aria-label": "less", on: { click: () => this.change(row, it, -1) } }, "‹"),
+        h("span.v", it.value()),
+        h("button.arrow", { "aria-label": "more", on: { click: () => this.change(row, it, 1) } }, "›")));
+    } else if (it.value) parts.push(h("span.value", h("span.v", it.value())));
+    if (it.help || warn) parts.push(h("span.rowhelp", it.help ?? "", warn ? h("span.warn", ` ${warn}`) : null));
+    row.replaceChildren(...parts);
+  }
+
   fill(row, it) {
+    if (this.ui) return this.fillTouch(row, it);
     const val = it.value ? it.value() : "";
     const value = h("span.value");
     if (it.left || it.right) {

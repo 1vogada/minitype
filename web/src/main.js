@@ -22,7 +22,7 @@ import { SettingsScreen } from "./ui/settings.js";
 import { LearnScreen } from "./ui/learn.js";
 import { ReplayScreen } from "./ui/replay.js";
 import { WelcomeScreen } from "./ui/welcome.js";
-import { SoftKeys } from "./ui/softKeys.js";
+import { SoftKeys, isTouch } from "./ui/softKeys.js";
 import { FxMonitor } from "./fx/monitor.js";
 
 const localStore = {
@@ -65,6 +65,8 @@ class UI {
   restyle() {
     this.st = styles(app.settings);
     applyTheme(this.st);
+    document.documentElement.classList.toggle("touch", isTouch());
+    document.querySelector('meta[name="theme-color"]').content = this.st.bg;
     document.documentElement.style.setProperty("--fx-speed", Math.abs(this.st.fx.speed) || 1);
     document.documentElement.classList.toggle("no-smooth", !app.settings.smooth_caret);
     const s = app.settings;
@@ -81,6 +83,7 @@ class UI {
     screenEl.replaceChildren(screen.el);
     hints(app.settings.hints ? screen.hints ?? "" : "");
     this.navOn(screen.navName);
+    if (isTouch()) window.scrollTo(0, 0);        // long pages: not where the last one was scrolled to
     screen.shown?.();
   }
 
@@ -158,6 +161,17 @@ class UI {
       };
       ov.onclick = (e) => { if (e.target === ov) this.closeDialog(cancel); };
     });
+  }
+
+  /** A sheet of values to tap (a phone's way to change a setting); null: none. */
+  async pick(title, values, current, show = String) {
+    const list = h("div.sheet-list", values.map((v) => h(`button.btn${v === current ? ".on" : ""}`, {
+      on: { click: () => this.closeDialog({ v }) },
+    }, show(v))));
+    const done = this.dialog(title, list, [{ label: "cancel", value: null }]);
+    document.querySelector("#overlay .dialog").classList.add("sheet");
+    list.querySelector(".on")?.scrollIntoView({ block: "center" });
+    return (await done)?.v ?? null;
   }
 
   closeDialog(value) {

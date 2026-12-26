@@ -27,6 +27,14 @@ npm run build      # a static site in web/dist
 - `src/data/` - the word list, quotes, code, themes and themed lists, written
   from the Python by `python tools/export_web_data.py`.
 
+## On a phone
+
+With a finger as the pointer (`isTouch()`, the `touch` class on the page) the
+rows (`rows.js`) show their help and take taps: chips, switches, a sheet of
+values. The test gets a bar with menu and restart and shows only itself above
+the keyboard (the `typing` class). The layout is at the end of `style.css`;
+`public/` holds the icon and manifest for the home screen.
+
 ## Save data
 
 Kept in the browser (localStorage) in the same shape as minitype's

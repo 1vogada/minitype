@@ -18,22 +18,25 @@ export class LearnScreen {
     const save = () => this.app.save();
     const flag = (name, label, help) => ({
       label, help, value: () => (cfg[name] ? "on" : "off"),
+      toggle: () => cfg[name],
       left: () => { cfg[name] = !cfg[name]; save(); }, right: () => { cfg[name] = !cfg[name]; save(); },
     });
     this.list = new RowList([
       { key: "ENTER", label: "start a lesson", help: "words from the letters you have, every one holding the focus key",
         value: () => `${cfg.words} words`, enter: () => this.ui.go(makeSpec("learn", "words", cfg.words, "learn")) },
       { label: "target speed", help: "every key must reach this before the next letter unlocks", value: () => `${cfg.target} wpm`,
+        options: { values: TARGETS, get: () => cfg.target, show: (v) => `${v} wpm`, set: (v) => { cfg.target = v; save(); this.drawLetters(); } },
         left: () => { cfg.target = cycle(TARGETS, cfg.target, -1); save(); this.drawLetters(); },
         right: () => { cfg.target = cycle(TARGETS, cfg.target, 1); save(); this.drawLetters(); } },
       { label: "lesson length", help: "words in a lesson", value: () => `${cfg.words}`,
+        options: { values: LENGTHS, get: () => cfg.words, show: (v) => `${v} words`, set: (v) => { cfg.words = v; save(); this.list.refresh(); } },
         left: () => { cfg.words = cycle(LENGTHS, cfg.words, -1); save(); }, right: () => { cfg.words = cycle(LENGTHS, cfg.words, 1); save(); } },
       { label: "letters at least", help: `play with more letters than you've earned (never fewer than ${START_LETTERS})`, value: () => `${cfg.letters}`,
         left: () => { learn.addLetters(-1); save(); this.drawLetters(); }, right: () => { learn.addLetters(1); save(); this.drawLetters(); } },
       flag("natural", "real words", "real words where enough fit the letters, made-up ones otherwise"),
       flag("capitals", "capitals", "capitalise some words"),
       flag("punctuation", "punctuation", "end some words with punctuation"),
-    ], { labelWidth: "13em", onSelect: (it) => { this.help.textContent = it.help ?? ""; } });
+    ], { ui, labelWidth: "13em", onSelect: (it) => { this.help.textContent = it.help ?? ""; } });
     this.letters = h("div.letters");
     this.report = h("div.dim");
     this.help = h("div.help");
