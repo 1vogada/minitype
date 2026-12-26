@@ -22,6 +22,7 @@ import { SettingsScreen } from "./ui/settings.js";
 import { LearnScreen } from "./ui/learn.js";
 import { ReplayScreen } from "./ui/replay.js";
 import { WelcomeScreen } from "./ui/welcome.js";
+import { SoftKeys } from "./ui/softKeys.js";
 import { FxMonitor } from "./fx/monitor.js";
 
 const localStore = {
@@ -50,7 +51,15 @@ class UI {
     this.fx = new FxMonitor(app);
     this.backdrop = new Backdrop();
     this.tiles = new Tiles(() => app.settings.fx_glass !== false && app.settings.fx_tiles !== false);
+    this.soft = new SoftKeys((key, e) => this.key(key, e), () => this.screen?.test?.nextChar() ?? null);
     this.restyle();
+  }
+
+  /** A key for whatever is in front: a dialog, else the screen. */
+  key(key, e) {
+    if (this._dialog) return this._dialog.key(key);
+    if (key === NAV.CTRL_O) return this.openSettings();
+    return this.screen?.onKey(key, e);
   }
 
   restyle() {
@@ -68,6 +77,7 @@ class UI {
   show(screen) {
     this.screen?.destroy?.();
     this.screen = screen;
+    if (!(screen instanceof TestScreen)) this.soft.blur();
     screenEl.replaceChildren(screen.el);
     hints(app.settings.hints ? screen.hints ?? "" : "");
     this.navOn(screen.navName);
@@ -94,6 +104,7 @@ class UI {
     if (this.screen instanceof SettingsScreen) return;
     const under = this.screen;
     under.pause?.();
+    this.soft.blur();
     this.stack.push(under);
     under.el.remove();
     this.screen = new SettingsScreen(this, { tab, over: under });
@@ -129,6 +140,7 @@ class UI {
     mark(0);
     ov.replaceChildren(h("div.dialog", h("h2", title), body ?? "", h("div.choices", btns)));
     ov.hidden = false;
+    this.soft.blur();
     return new Promise((resolve) => {
       this._dialog = {
         resolve,
@@ -171,9 +183,11 @@ const KEEP = new Set(["TAB", "SHIFT_TAB", "BACKSPACE", "CTRL_BACKSPACE", NAV.CTR
 
 window.addEventListener("keydown", (e) => {
   const target = e.target;
-  const typingInField = target instanceof HTMLElement && (target.matches("input, textarea") || target.isContentEditable);
+  const typingInField = target !== ui.soft.el && target instanceof HTMLElement && (target.matches("input, textarea") || target.isContentEditable);
   const key = keyOf(e);
   if (key === null) return;
+  // the phone keyboard's field: what it types arrives as input (softKeys.js)
+  if (target === ui.soft.el && (key === "BACKSPACE" || [...key].length === 1)) return;
   if (typingInField) {
     if (key === "ESC" || (key === "ENTER" && target.matches("input"))) {
       target.blur();
@@ -184,9 +198,7 @@ window.addEventListener("keydown", (e) => {
     return;
   }
   if (KEEP.has(key) || ui.screen?.takesAllKeys) e.preventDefault();
-  if (ui._dialog) return ui._dialog.key(key);
-  if (key === NAV.CTRL_O) return ui.openSettings();
-  ui.screen?.onKey(key, e);
+  ui.key(key, e);
 }, { capture: false });
 
 let last = performance.now();

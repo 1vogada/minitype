@@ -21,6 +21,8 @@ npm run build      # a static site in web/dist
   client, and the save (`app.js`).
 - `src/ui/` - the screens: main menu, typing screen, results, replay, profile,
   learn, settings, welcome.
+- `src/ui/softKeys.js` - typing with a phone's on-screen keyboard: an
+  invisible text field whose changes are turned back into keys.
 - `src/fx/` - the effects (off by default).
 - `src/data/` - the word list, quotes, code, themes and themed lists, written
   from the Python by `python tools/export_web_data.py`.
